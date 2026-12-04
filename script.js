@@ -1995,7 +1995,8 @@ window.startUpload = async () => {
             item.status = 'done';
         } catch (e) {
             item.status = 'error';
-            showToast(`Failed: ${item.file.name}`, 'error');
+            console.error('[Upload error]', e);
+            showToast(`Failed: ${item.file.name} — ${e.message}`, 'error');
         }
         renderStagedFiles();
     }
