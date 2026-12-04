@@ -1510,6 +1510,7 @@ async function uploadQueuedItem(file, customName, folder, account) {
         name:    customName || file.name.replace(/\.[^.]+$/, ''),
         ext:     (file.name.match(/\.([^.]+)$/) || [,''])[1].toLowerCase(),
         size:    (file.size / 1024 / 1024).toFixed(2) + ' MB',
+        bytes:   file.size,
         folder:  folder || '',
         time:    Date.now(),
         ocrText: data.ocrText || '',
@@ -1930,21 +1931,50 @@ window.handleDrop = e => {
     document.getElementById('dropZone').classList.remove('drag-over');
     stageFiles([...e.dataTransfer.files]);
 };
-window.handleFileSelect = e => stageFiles([...e.target.files]);
+window.handleFileSelect = e => { const fl = [...e.target.files]; e.target.value = ''; stageFiles(fl); };
+
+/** Key used to spot files that are already in the library (name + type + size). */
+function fileKey(base, ext, bytes, sizeStr) {
+    return `${String(base || '').toLowerCase()}|${String(ext || '').toLowerCase()}|${bytes != null ? 'b' + bytes : 's' + sizeStr}`;
+}
+function uploadedKeySet() {
+    const set = new Set();
+    for (const r of allFiles) {
+        set.add(fileKey(r.name, r.ext, r.bytes, r.size));
+        if (r.bytes != null) set.add(fileKey(r.name, r.ext, null, r.size)); // also match by MB string
+    }
+    return set;
+}
 
 function stageFiles(files) {
     const valid = files.filter(f => f.type.startsWith('image/') || f.type.startsWith('video/'));
+    const have = uploadedKeySet();
+    let skippedUploaded = 0, skippedStaged = 0;
     valid.forEach(f => {
-        if (!pendingUploadFiles.find(pf => pf.file.name === f.name && pf.file.size === f.size)) {
-            pendingUploadFiles.push({ file: f });
-        }
+        const m = f.name.match(/^(.*)\.([^.]+)$/) || [null, f.name, ''];
+        const mb = (f.size / 1024 / 1024).toFixed(2) + ' MB';
+        if (have.has(fileKey(m[1], m[2], f.size)) || have.has(fileKey(m[1], m[2], null, mb))) { skippedUploaded++; return; }
+        if (pendingUploadFiles.find(pf => pf.file.name === f.name && pf.file.size === f.size)) { skippedStaged++; return; }
+        pendingUploadFiles.push({ file: f });
     });
     renderStagedFiles();
+    if (skippedUploaded || skippedStaged)
+        showToast(`${skippedUploaded} আগেই আপলোড করা, ${skippedStaged} আবার সিলেক্ট — বাদ দেওয়া হয়েছে`, 'info');
 }
 
 function renderStagedFiles() {
     const staged = document.getElementById('stagedFiles');
     staged.innerHTML = '';
+    if (pendingUploadFiles.length) {
+        const totalMb = pendingUploadFiles.reduce((t, x) => t + x.file.size, 0) / 1024 / 1024;
+        const errN  = pendingUploadFiles.filter(x => x.status === 'error').length;
+        const sum = document.createElement('div');
+        sum.className = 'staged-item';
+        sum.style.cssText = 'position:sticky;top:0;z-index:2;background:var(--card,#0b0f1a);font-weight:600';
+        sum.innerHTML = `<span class="staged-name">${pendingUploadFiles.length} files · ${totalMb.toFixed(1)} MB${errN ? ' · ' + errN + ' error' : ''}</span>
+            <button onclick="window.clearStagedFiles()" style="color:var(--danger);font-size:0.8rem;padding:0 6px;">Clear all</button>`;
+        staged.appendChild(sum);
+    }
     pendingUploadFiles.forEach((item, i) => {
         const size = (item.file.size / 1024 / 1024).toFixed(2) + ' MB';
         const icon = item.file.type.startsWith('video') ? 'fa-video' : 'fa-image';
@@ -1959,13 +1989,15 @@ function renderStagedFiles() {
         staged.appendChild(div);
     });
 }
+window.clearStagedFiles = () => { if (uploadInProgress) return; pendingUploadFiles = []; renderStagedFiles(); };
 window.removeStagedFile = i => { pendingUploadFiles.splice(i, 1); renderStagedFiles(); };
 
 window.startUpload = async () => {
     if (!pendingUploadFiles.length) { showToast('No files staged', 'warning'); return; }
     if (uploadInProgress) return;
     const folder = document.getElementById('uploadFolder').value;
-    const customName = document.getElementById('uploadName').value.trim();
+    // one custom name for many files would give them all the same name — only use it for a single file
+    const customName = pendingUploadFiles.length > 1 ? '' : document.getElementById('uploadName').value.trim();
     const chosenAccount = document.getElementById('uploadAccount')?.value || '';
 
     if (!navigator.onLine) {
@@ -2054,6 +2086,7 @@ async function uploadSingleFile(file, customName, folder, onProgress, account) {
                     name:    customName || file.name.replace(/\.[^.]+$/, ''),
                     ext:     (file.name.match(/\.([^.]+)$/) || [,''])[1].toLowerCase(),
                     size:    (file.size / 1024 / 1024).toFixed(2) + ' MB',
+        bytes:   file.size,
                     folder:  folder || '',
                     time:    Date.now(),
                     ocrText: data.ocrText || '',
