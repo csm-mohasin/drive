@@ -476,13 +476,12 @@
 </div>
 
 <!-- NexusLightbox (zero CDN deps) -->
+
+
 <script src="lightbox.js"></script>
-
-<!-- App script (ES module for Firebase) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="android-bridge.js"></script>
 <script type="module" src="script.js"></script>
-
+<script src="android-bridge.js" defer></script>
 <!-- SW Registration -->
 <script>
 if ('serviceWorker' in navigator) {
