@@ -368,9 +368,9 @@
             </div>
         </section>
 
-        <section class="settings-section hidden" id="settingsAndroidSection">
+        <section class="settings-section" id="settingsAndroidSection">
             <div class="settings-section-hdr"><span><i class="fab fa-android"></i> Auto Backup (Android)</span></div>
-            <div id="abStatus" class="settings-row-sub" style="padding:0 2px 10px;"></div>
+            <div id="abStatus" class="settings-row-sub" style="padding:0 2px 10px;">⏳ Android অ্যাপ খোঁজা হচ্ছে… (এই অংশ শুধু ইনস্টল করা Android অ্যাপে কাজ করে)</div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
                 <button class="settings-mini-btn" id="abLoad"><i class="fas fa-folder-open"></i> Albums বাছুন</button>
                 <button class="settings-mini-btn" id="abNow"><i class="fas fa-cloud-arrow-up"></i> Backup now</button>
@@ -476,12 +476,13 @@
 </div>
 
 <!-- NexusLightbox (zero CDN deps) -->
-
-
 <script src="lightbox.js"></script>
+
+<!-- App script (ES module for Firebase) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="android-bridge.js"></script>
 <script type="module" src="script.js"></script>
-<script src="android-bridge.js" defer></script>
+
 <!-- SW Registration -->
 <script>
 if ('serviceWorker' in navigator) {

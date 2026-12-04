@@ -1,6 +1,6 @@
-// CSM DRIVE | ULTRA PRO — Service Worker v10
+// CSM DRIVE | ULTRA PRO — Service Worker v12
 // Developer: Csm Mohasin Alam
-const CACHE = 'csm-drive-v11';
+const CACHE = 'csm-drive-v12';
 const STATIC = [
     '/', '/index.html', '/style.css', '/script.js', '/android-bridge.js', '/lightbox.js', '/manifest.json',
     'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css',
@@ -30,6 +30,19 @@ self.addEventListener('fetch', e => {
     if (req.url.includes('googleapis.com/identitytoolkit')) return;
     if (req.url.includes('securetoken.googleapis.com')) return;
     if (req.url.includes('cloudinary.com') && req.url.includes('/upload')) return;
+
+    // App shell (same-origin pages/scripts/styles): network-first so updates always arrive,
+    // falling back to the cache when offline.
+    const u = new URL(req.url);
+    if (u.origin === self.location.origin && (req.mode === 'navigate' || /\.(html|js|css|json)$/.test(u.pathname) || u.pathname === '/')) {
+        e.respondWith(
+            fetch(req).then(res => {
+                if (res && res.status === 200) { const cl = res.clone(); caches.open(CACHE).then(c => c.put(req, cl)); }
+                return res;
+            }).catch(() => caches.match(req).then(c => c || (req.mode === 'navigate' ? caches.match('/index.html') : undefined)))
+        );
+        return;
+    }
 
     e.respondWith(
         caches.match(req).then(cached => {
