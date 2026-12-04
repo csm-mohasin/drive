@@ -42,10 +42,10 @@ window.csmDecryptUrl = async function(url, ivB64, mimeType) {
 
 /* ─── Firebase config ───────────────────────────────────────── */
 const firebaseConfig = {
-    apiKey:      "AIzaSyBtmUmV1KxQDB0jN9gUQnh-eYWKllMPav0",
-    authDomain:  "photos-58c8e.firebaseapp.com",
-    projectId:   "photos-58c8e",
-    databaseURL: "https://photos-58c8e-default-rtdb.firebaseio.com"
+    apiKey:      "AIzaSyCGtdOhkjdN8lNlWshA4NDj-kgXZ_Gb4o8",
+    authDomain:  "csm-drive.firebaseapp.com",
+    projectId:   "csm-drive",
+    databaseURL: "https://csm-drive-default-rtdb.firebaseio.com"
 };
 const fbApp = initializeApp(firebaseConfig);
 const auth  = getAuth(fbApp);
