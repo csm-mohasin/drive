@@ -1,6 +1,6 @@
-// CSM DRIVE | ULTRA PRO — Service Worker v4
+// CSM DRIVE | ULTRA PRO — Service Worker v5
 // Developer: Csm Mohasin Alam
-const CACHE = 'csm-drive-v4';
+const CACHE = 'csm-drive-v5';
 const STATIC = [
     '/', '/index.html', '/style.css', '/script.js', '/lightbox.js', '/manifest.json',
     'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css',
