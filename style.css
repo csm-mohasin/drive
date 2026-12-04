@@ -1437,3 +1437,6 @@ a { text-decoration: none; }
     .nlb-ac span { display: none; }
     .nlb-dev { display: none; }
 }
+
+.settings-input{padding:12px 14px;background:rgba(255,255,255,.04);border:1px solid rgba(0,255,157,.25);border-radius:10px;color:inherit;font:inherit;box-sizing:border-box}
+.settings-input:focus{outline:none;border-color:#00ff9d}

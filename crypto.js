@@ -10,7 +10,7 @@
  *   DEK (memory only after login) ──AES-GCM──> encrypt/decrypt files
  */
 
-import { getDatabase, ref, get, set } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+import { getDatabase, ref, get, set, update } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
 
 const PBKDF2_ITERATIONS = 310000;
 const KEY_PATH = 'user_keys'; // Firebase: user_keys/{uid} = { salt, wrappedDek, wrapIv }
@@ -76,7 +76,7 @@ async function getKeyRecord(fbApp, uid) {
 }
 async function setKeyRecord(fbApp, uid, record) {
     const db = getDatabase(fbApp);
-    await set(ref(db, `${KEY_PATH}/${uid}`), record);
+    await update(ref(db, `${KEY_PATH}/${uid}`), record); // update (not set) so the recovery record is preserved
 }
 
 /**
@@ -139,4 +139,52 @@ export async function decryptBlob(cipherBlob, ivB64, mimeType) {
     const cipherBuf = await cipherBlob.arrayBuffer();
     const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, DEK, cipherBuf);
     return new Blob([plainBuf], { type: mimeType || 'application/octet-stream' });
+}
+
+/* ─── Recovery key (backup way to unlock the DEK) ─────────────── */
+function formatRecovery(hex) { return hex.match(/.{1,8}/g).join('-').toUpperCase(); }
+function normalizeRecovery(s) { return String(s || '').replace(/[^0-9a-fA-F]/g, '').toLowerCase(); }
+
+export async function hasRecoveryKey(fbApp, uid) {
+    const rec = await getKeyRecord(fbApp, uid);
+    return !!rec?.recovery;
+}
+
+/** Creates (or replaces) the recovery key. Returns the key string to show
+ *  the user ONCE. Only a wrapped copy of the DEK is stored in Firebase. */
+export async function createRecoveryKey(fbApp, uid) {
+    if (!DEK) throw new Error('Locked — log in first.');
+    const hex = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const saltB64 = bufToB64(crypto.getRandomValues(new Uint8Array(16)));
+    const kek = await deriveKEK(hex, saltB64);
+    const { wrappedDek, wrapIv } = await wrapDEKWithKEK(DEK, kek);
+    await setKeyRecord(fbApp, uid, { recovery: { salt: saltB64, wrappedDek, wrapIv } });
+    return formatRecovery(hex);
+}
+
+/** Unlocks the DEK using the recovery key (when the password can't). */
+export async function recoverDEK(fbApp, uid, recoveryKey) {
+    const rec = await getKeyRecord(fbApp, uid);
+    if (!rec?.recovery) throw new Error('No recovery key was ever created for this account.');
+    const kek = await deriveKEK(normalizeRecovery(recoveryKey), rec.recovery.salt);
+    DEK = await unwrapDEKWithKEK(rec.recovery.wrappedDek, rec.recovery.wrapIv, kek);
+}
+
+/* ─── Worker-held master key ──────────────────────────────────── */
+/** Asks the Worker for the master key (it verifies your Firebase token +
+ *  UID first). The key is used as the DEK and kept in memory only. */
+export async function loadKeyFromWorker(workerUrl, idToken) {
+    const res = await fetch(`${workerUrl}/key`, {
+        method: 'POST', headers: { Authorization: `Bearer ${idToken}` }, cache: 'no-store'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.key) throw new Error(data.error || `Worker key HTTP ${res.status}`);
+    DEK = await crypto.subtle.importKey('raw', b64ToBuf(data.key), { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+}
+
+/** One-time migration helper: shows the CURRENT key (base64) so you can
+ *  save it as the Worker secret MASTER_KEY. Existing files keep working. */
+export async function exportDEKBase64() {
+    if (!DEK) throw new Error('Locked — log in with your password first.');
+    return bufToB64(await crypto.subtle.exportKey('raw', DEK));
 }

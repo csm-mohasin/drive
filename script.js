@@ -21,9 +21,9 @@
  */
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, getIdToken } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, getIdToken, updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
 import { getDatabase, ref, push, set, get, onValue, remove, update } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
-import { initKeyForUser, rewrapKeyForNewPassword, clearDEK, hasDEK, encryptBlob, decryptBlob } from "./crypto.js";
+import { initKeyForUser, rewrapKeyForNewPassword, createRecoveryKey, recoverDEK, hasRecoveryKey, loadKeyFromWorker, exportDEKBase64, clearDEK, hasDEK, encryptBlob, decryptBlob } from "./crypto.js";
 
 /* ─── Decrypt helper (used by lightbox + grid + download) ───── */
 /**
@@ -36,7 +36,9 @@ window.csmDecryptUrl = async function(url, ivB64, mimeType) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Fetch failed: ${res.status}`);
     const cipherBlob = await res.blob();
-    const plainBlob  = await decryptBlob(cipherBlob, ivB64, mimeType || 'application/octet-stream');
+    let plainBlob;
+    try { plainBlob = await decryptBlob(cipherBlob, ivB64, mimeType || 'application/octet-stream'); }
+    catch (e) { throw new Error('🔒 এই ফাইল অন্য key-তে এনক্রিপ্ট করা — এখনকার key দিয়ে খোলা যাচ্ছে না'); }
     return URL.createObjectURL(plainBlob);
 };
 
@@ -852,6 +854,8 @@ function setSyncBadge(cls, label) {
 /* ─── Auth ──────────────────────────────────────────────────── */
 onAuthStateChanged(auth, async user => {
     if (user) {
+        // Auto-load the master key from the Worker (works on persistent logins too)
+        if (!hasDEK()) { try { await loadKeyFromWorker(WORKER_URL, await getIdToken(user)); } catch (e) { console.warn('[Key] Worker key unavailable:', e.message); } }
         document.getElementById('loginSection').classList.add('hidden');
 
         // Instant offline load from IDB — files/folders AND the last-known
@@ -940,18 +944,25 @@ document.getElementById('doLogin').onclick = async () => {
     loading.classList.remove('hidden');
     btn.disabled = true;
     const pw = document.getElementById('loginPass').value;
-    try {
-        const cred = await signInWithEmailAndPassword(auth,
-            document.getElementById('loginEmail').value, pw);
-        // Derives/unwraps this user's file-encryption key (DEK) from the
-        // password they just typed. Lives in memory only — never stored,
-        // never sent anywhere. Firebase only ever holds the wrapped DEK.
-        await initKeyForUser(fbApp, cred.user.uid, pw);
-    } catch (e) {
+    const failLogin = () => {
         showToast('Authentication failed', 'error');
         idle.classList.remove('hidden');
         loading.classList.add('hidden');
         btn.disabled = false;
+    };
+    let cred;
+    try {
+        cred = await signInWithEmailAndPassword(auth,
+            document.getElementById('loginEmail').value, pw);
+    } catch (e) { failLogin(); return; }
+    try {
+        // The encryption key lives ONLY in the Worker secret (MASTER_KEY).
+        // The Worker hands it over after verifying this Firebase login + UID.
+        await loadKeyFromWorker(WORKER_URL, await getIdToken(cred.user));
+    } catch (e) {
+        await signOut(auth);
+        failLogin();
+        showToast('Key error: ' + e.message, 'error');
     }
 };
 document.getElementById('loginPass').addEventListener('keydown', e => {
@@ -1774,7 +1785,7 @@ function render() {
                     })
                     .catch(() => {
                         const el = document.getElementById(encImgId);
-                        if (el) el.innerHTML = '<i class="fas fa-image" style="font-size:1.5rem;color:rgba(255,100,100,0.4);"></i>';
+                        if (el) { el.innerHTML = '<div style="text-align:center;color:rgba(255,100,100,0.7);padding:8px"><i class="fas fa-lock" style="font-size:1.5rem"></i><div style="font-size:10px;margin-top:4px">Wrong key</div></div>'; }
                     });
             });
         } else {
@@ -2658,4 +2669,63 @@ window.updatePasscode = () => {
             }}
         ]
     });
+};
+
+
+/* ─── Security: change password + recovery key ───────────────── */
+window.changeAppPassword = async () => {
+    const cur = document.getElementById('cpCurrent').value;
+    const nw  = document.getElementById('cpNew').value;
+    const nw2 = document.getElementById('cpNew2').value;
+    const msg = document.getElementById('cpMsg');
+    const say = (t, ok) => { msg.textContent = t; msg.style.color = ok ? '#00ff9d' : '#ff4d6d'; };
+    if (!hasDEK()) return say('Locked — log out and log in again first.');
+    if (!cur || !nw) return say('Fill all fields.');
+    if (nw.length < 8) return say('New password must be at least 8 characters.');
+    if (nw !== nw2) return say('New passwords do not match.');
+    const user = auth.currentUser;
+    if (!user) return say('Not logged in.');
+    try {
+        say('Working…', true);
+        await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, cur));
+        // 1) re-wrap the same DEK under the NEW password first
+        await rewrapKeyForNewPassword(fbApp, user.uid, nw);
+        // 2) then change the login password; if that fails, roll the wrap back
+        try { await updatePassword(user, nw); }
+        catch (e) {
+            await rewrapKeyForNewPassword(fbApp, user.uid, cur);
+            throw e;
+        }
+        ['cpCurrent','cpNew','cpNew2'].forEach(i => document.getElementById(i).value = '');
+        say('Password changed. Your files are safe.', true);
+        showToast('Password changed', 'success');
+    } catch (e) {
+        say('Failed: ' + (e.code || e.message));
+    }
+};
+
+window.makeRecoveryKey = async () => {
+    const box = document.getElementById('rkBox');
+    try {
+        if (!hasDEK()) throw new Error('Locked — log in again first.');
+        if (await hasRecoveryKey(fbApp, auth.currentUser.uid) &&
+            !confirm('আগের Recovery Key বাতিল হয়ে নতুনটা হবে। চালিয়ে যাবেন?')) return;
+        const key = await createRecoveryKey(fbApp, auth.currentUser.uid);
+        box.classList.remove('hidden');
+        box.innerHTML = '<div style="font-family:monospace;word-break:break-all;font-size:13px;padding:10px;border:1px dashed #00ff9d;border-radius:8px;user-select:all">' + key + '</div>' +
+            '<div class="settings-row-sub" style="margin-top:6px">এটা এখনই কপি করে নিরাপদ জায়গায় রাখুন (পাসওয়ার্ড ম্যানেজার/প্রিন্ট)। আর দেখানো হবে না।</div>' +
+            '<button class="settings-mini-btn" style="margin-top:6px" onclick="navigator.clipboard.writeText(\'' + key + '\');this.textContent=\'Copied\'">Copy</button>';
+    } catch (e) { showToast('Failed: ' + e.message, 'error'); }
+};
+
+window.exportMasterKey = async () => {
+    const box = document.getElementById('mkBox');
+    try {
+        if (!confirm('এই key দিয়ে সব ফাইল খোলা যায়। শুধু Cloudflare secret MASTER_KEY-তে বসানোর জন্য দেখান। চালিয়ে যাবেন?')) return;
+        const k = await exportDEKBase64();
+        box.classList.remove('hidden');
+        box.innerHTML = '<div style="font-family:monospace;word-break:break-all;font-size:13px;padding:10px;border:1px dashed #ffb020;border-radius:8px;user-select:all">' + k + '</div>' +
+            '<div class="settings-row-sub" style="margin-top:6px">Cloudflare → Worker → Settings → Secret নাম <b>MASTER_KEY</b>, মান এটা। বসানো হলে এই বক্স বন্ধ করুন, কাউকে দেখাবেন না।</div>' +
+            '<button class="settings-mini-btn" style="margin-top:6px" onclick="document.getElementById(\'mkBox\').classList.add(\'hidden\');document.getElementById(\'mkBox\').innerHTML=\'\'">Hide</button>';
+    } catch (e) { showToast('Failed: ' + e.message, 'error'); }
 };
