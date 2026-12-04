@@ -1479,7 +1479,7 @@ async function uploadQueuedItem(file, customName, folder, account) {
     const origCat  = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : 'file';
     const origType = file.type || 'application/octet-stream';
     const { encryptedBlob, ivB64 } = await encryptBlob(file);
-    const encFile = new File([encryptedBlob], file.name + '.bin', { type: 'application/octet-stream' });
+    const encFile = new File([encryptedBlob], file.name + '.txt', { type: 'application/octet-stream' });
     const fd = new FormData();
     fd.append('file', encFile);
     if (account) fd.append('account', account);
@@ -2017,7 +2017,7 @@ async function uploadSingleFile(file, customName, folder, onProgress, account) {
     const origCat  = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : 'file';
     const origType = file.type || 'application/octet-stream';
     const { encryptedBlob, ivB64 } = await encryptBlob(file);
-    const encFile = new File([encryptedBlob], file.name + '.bin', { type: 'application/octet-stream' });
+    const encFile = new File([encryptedBlob], file.name + '.txt', { type: 'application/octet-stream' });
     return new Promise((resolve, reject) => {
         const fd = new FormData();
         fd.append('file', encFile);
