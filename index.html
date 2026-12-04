@@ -368,6 +368,29 @@
             </div>
         </section>
 
+        <section class="settings-section hidden" id="settingsAndroidSection">
+            <div class="settings-section-hdr"><span><i class="fab fa-android"></i> Auto Backup (Android)</span></div>
+            <div id="abStatus" class="settings-row-sub" style="padding:0 2px 10px;"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+                <button class="settings-mini-btn" id="abLoad"><i class="fas fa-folder-open"></i> Albums বাছুন</button>
+                <button class="settings-mini-btn" id="abNow"><i class="fas fa-cloud-arrow-up"></i> Backup now</button>
+                <button class="settings-mini-btn" id="abRetry"><i class="fas fa-rotate"></i> Retry failed</button>
+                <button class="settings-mini-btn" id="abRefresh"><i class="fas fa-arrows-rotate"></i></button>
+            </div>
+            <div id="abAlbums" style="max-height:220px;overflow:auto;margin-bottom:8px"></div>
+            <label class="settings-row-sub" style="display:block"><input type="checkbox" id="abExisting"> নতুন অ্যালবামের <b>পুরনো ছবিও</b> আপলোড করুন</label>
+            <label class="settings-row-sub" style="display:block"><input type="checkbox" id="abWifi" checked> শুধু Wi-Fi তে</label>
+            <label class="settings-row-sub" style="display:block"><input type="checkbox" id="abCharge"> শুধু চার্জে থাকলে</label>
+            <label class="settings-row-sub" style="display:block"><input type="checkbox" id="abEnabled" checked> অটো ব্যাকআপ চালু</label>
+            <label class="settings-row-sub" style="display:block;margin:6px 0">সর্বোচ্চ সাইজ (MB): <input type="number" id="abMax" value="50" min="1" max="100" style="width:70px"></label>
+            <button class="settings-mini-btn" id="abSave"><i class="fas fa-floppy-disk"></i> Save</button>
+            <div class="settings-row-sub" style="margin-top:12px">Realme/Oppo ফোনে ব্যাকগ্রাউন্ড কাজ চালু রাখতে নিচের দুটো করুন:</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+                <button class="settings-mini-btn" id="abBattery"><i class="fas fa-battery-full"></i> Battery: Unrestricted</button>
+                <button class="settings-mini-btn" id="abAuto"><i class="fas fa-power-off"></i> Auto-start চালু</button>
+            </div>
+        </section>
+
         <section class="settings-section" id="settingsDuressSection">
             <div class="settings-section-hdr"><span><i class="fas fa-user-secret"></i> Duress Mode</span></div>
             <div class="settings-row-sub" style="padding:0 2px 10px;">Entering the duress code at the lock screen opens ONLY the files you mark below as decoys — everything else (real accounts, real files, this very section) stays completely hidden, with no trace.</div>
@@ -457,6 +480,7 @@
 
 <!-- App script (ES module for Firebase) -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="android-bridge.js"></script>
 <script type="module" src="script.js"></script>
 
 <!-- SW Registration -->

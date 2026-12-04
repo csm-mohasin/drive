@@ -854,6 +854,12 @@ function setSyncBadge(cls, label) {
 /* ─── Auth ──────────────────────────────────────────────────── */
 onAuthStateChanged(auth, async user => {
     if (user) {
+        // Hand the login to the Android app (no-op in a browser)
+        try {
+            window.__csmAuth = { refreshToken: user.refreshToken, uid: user.uid, apiKey: firebaseConfig.apiKey,
+                                 dbUrl: firebaseConfig.databaseURL, workerUrl: WORKER_URL };
+            window.dispatchEvent(new CustomEvent('csm-auth', { detail: window.__csmAuth }));
+        } catch (e) { /* ignore */ }
         // Auto-load the master key from the Worker (works on persistent logins too)
         if (!hasDEK()) { try { await loadKeyFromWorker(WORKER_URL, await getIdToken(user)); } catch (e) { console.warn('[Key] Worker key unavailable:', e.message); } }
         document.getElementById('loginSection').classList.add('hidden');
@@ -2673,6 +2679,7 @@ document.getElementById('modalOverlay').addEventListener('click', e => {
 });
 
 /* ─── Toast ──────────────────────────────────────────────────── */
+window.showToast = (m, t) => showToast(m, t);
 function showToast(msg, type = 'info') {
     const tc = document.getElementById('toastContainer');
     if (!tc) return;
